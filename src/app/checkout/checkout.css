@@ -1,0 +1,12 @@
+.checkout { flex:1; background:var(--muted); color:var(--foreground); font-size:.9rem }
+.checkout-card { min-width:0; padding:clamp(16px,2.2vw,28px); border-radius:18px; background:white; box-shadow:0 4px 20px #062f6508,0 0 0 1px #dce8f1; overflow-wrap:anywhere }
+.checkout-card h2 { display:flex; align-items:center; gap:12px; font-weight:700; font-size:1.25rem; color:var(--primary) }
+.checkout-card h2 svg { width:38px; height:38px; padding:9px; border-radius:12px; background:var(--secondary) }
+.checkout-fields { display:grid; gap:18px; margin-top:20px; grid-template-columns:minmax(0,1fr) }
+.checkout-fields label { display:grid; gap:7px; min-width:0; font-weight:500; color:var(--primary) }
+.checkout-fields :is(input,select) { width:100%; min-width:0; height:44px; border:1px solid #bacbd9; padding-inline:12px; border-radius:9px; color:var(--foreground); font-weight:400 }
+.checkout-card [role=checkbox] { margin-top:3px; width:18px; height:18px; flex-shrink:0 }
+.checkout-card dl { font-variant-numeric:tabular-nums }
+.checkout-card dl>div:last-child { color:var(--primary); font-size:1.25rem; margin-top:16px; padding-top:16px }
+@media(min-width:640px) { .checkout-fields { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+@media(min-width:1024px) { aside.checkout-card { max-height:calc(100svh - 40px); overflow:auto } }

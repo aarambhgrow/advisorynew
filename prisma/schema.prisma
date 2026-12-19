@@ -1,0 +1,1038 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserKind {
+  CUSTOMER
+  STAFF
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum DataScope {
+  OWN
+  ASSIGNED
+  DEPARTMENT
+  BRANCH
+  ALL
+}
+
+enum GovernmentFeeMode {
+  FIXED
+  RANGE
+  NOT_ENTERED
+  PAY_LATER
+}
+
+enum GstTreatment {
+  EXCLUSIVE
+  INCLUSIVE
+  EXEMPT
+}
+
+enum PublishStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum PackageKind {
+  INDUSTRY
+  CS_COMPLIANCE
+  CUSTOM
+}
+
+enum PackageTierCode {
+  BASIC
+  GROWTH
+  ULTIMATE
+  ULTIMATE_TECHNO
+  CUSTOM
+  CS
+}
+
+enum OrderStatus {
+  DRAFT
+  PENDING_PAYMENT
+  PAID
+  IN_PROGRESS
+  ON_HOLD
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  CAPTURED
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum PaymentPurpose {
+  CHECKOUT
+  GOVERNMENT_FEE
+  ADJUSTMENT
+}
+
+enum DocumentStatus {
+  REQUESTED
+  UPLOADED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  REPLACEMENT_REQUIRED
+}
+
+enum StorageState {
+  LOCAL
+  R2
+  R2_PENDING
+}
+
+enum MediaVisibility {
+  PRIVATE
+  CMS
+}
+
+enum QueryStatus {
+  OPEN
+  ASSIGNED
+  IN_PROGRESS
+  WAITING_FOR_CUSTOMER
+  WAITING_FOR_AARAMBHGROW
+  RESOLVED
+  CLOSED
+}
+
+enum TaskStatus {
+  OPEN
+  IN_PROGRESS
+  BLOCKED
+  DONE
+  CANCELLED
+}
+
+enum StageStatus {
+  PENDING
+  IN_PROGRESS
+  WAITING_CUSTOMER
+  WAITING_INTERNAL
+  COMPLETED
+  SKIPPED
+  ON_HOLD
+  CANCELLED
+}
+
+enum FormSubmissionStatus {
+  DRAFT
+  SUBMITTED
+  LOCKED
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  WHATSAPP
+}
+
+enum NotificationStatus {
+  QUEUED
+  SENT
+  SKIPPED
+  FAILED
+}
+
+enum FieldType {
+  TEXT
+  LONG_TEXT
+  NUMBER
+  EMAIL
+  MOBILE
+  DATE
+  DROPDOWN
+  MULTI_SELECT
+  RADIO
+  CHECKBOX
+  FILE
+  ADDRESS
+  REPEATABLE
+  CONDITIONAL_SECTION
+}
+
+model User {
+  id                String     @id @default(cuid())
+  kind              UserKind
+  email             String     @unique
+  mobile            String?    @unique
+  passwordHash      String?
+  name              String
+  status            UserStatus @default(ACTIVE)
+  emailVerifiedAt   DateTime?
+  mfaEnabled        Boolean    @default(false)
+  mfaSecretEnc      String?    @db.Text
+  failedLoginCount  Int        @default(0)
+  lockedUntil       DateTime?
+  lastLoginAt       DateTime?
+  departmentId      String?
+  branchCode        String?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  department        Department? @relation(fields: [departmentId], references: [id])
+  customerProfile   CustomerProfile?
+  employee          Employee?
+  sessions          Session[]
+  roles             UserRole[]
+  orders            Order[]
+  auditLogs         AuditLog[]  @relation("AuditActor")
+  uploadedAssets    MediaAsset[] @relation("AssetUploader")
+  approvedAssets    MediaAsset[] @relation("AssetApprover")
+  assignedOrders    Order[]     @relation("OrderAssignee")
+  assignedQueries   QueryTicket[] @relation("QueryAssignee")
+  queryTickets      QueryTicket[] @relation("QueryCustomer")
+  queryMessages     QueryMessage[]
+  tasks             Task[]      @relation("TaskAssignee")
+  consents          CustomerConsent[]
+  passwordResets    PasswordReset[]
+
+  @@index([kind, status])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  userId       String
+  tokenHash    String   @unique
+  csrfToken    String
+  ipAddress    String?
+  userAgent    String?  @db.Text
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  mfaVerified  Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PasswordReset {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String   @db.Text
+  isSystem    Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  permissions RolePermission[]
+  users       UserRole[]
+}
+
+model Permission {
+  id          String @id @default(cuid())
+  code        String @unique
+  module      String
+  action      String
+  description String
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  id           String    @id @default(cuid())
+  roleId       String
+  permissionId String
+  dataScope    DataScope @default(ALL)
+  role         Role      @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+}
+
+model UserRole {
+  id     String @id @default(cuid())
+  userId String
+  roleId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+}
+
+model Department {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  code      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  users     User[]
+  employees Employee[]
+  stages    WorkflowStage[]
+}
+
+model Employee {
+  id           String  @id @default(cuid())
+  userId       String  @unique
+  departmentId String?
+  employeeCode String  @unique
+  title        String?
+  isActive     Boolean @default(true)
+  user         User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department   Department? @relation(fields: [departmentId], references: [id])
+}
+
+model CustomerProfile {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  businesses BusinessProfile[]
+  createdAt DateTime @default(now())
+}
+
+model BusinessProfile {
+  id                 String   @id @default(cuid())
+  customerProfileId  String
+  legalName          String
+  tradeName          String?
+  constitution       String
+  pan                String?
+  gstin              String?
+  cin                String?
+  llpin              String?
+  authorisedName     String?
+  authorisedEmail    String?
+  authorisedMobile   String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  customer           CustomerProfile @relation(fields: [customerProfileId], references: [id], onDelete: Cascade)
+  addresses          Address[]
+  orders             Order[]
+  documents          Document[]
+
+  @@index([customerProfileId])
+}
+
+model Address {
+  id                String  @id @default(cuid())
+  businessProfileId String?
+  label             String  @default("Principal place")
+  line1             String
+  line2             String?
+  city              String
+  state             String
+  pincode           String
+  country           String  @default("India")
+  business          BusinessProfile? @relation(fields: [businessProfileId], references: [id], onDelete: Cascade)
+}
+
+model ServiceCategory {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  description String   @db.Text
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  services    Service[]
+}
+
+model Service {
+  id                    String            @id @default(cuid())
+  categoryId            String
+  name                  String
+  slug                  String            @unique
+  shortDescription      String            @db.Text
+  fullDescription       String            @db.Text
+  whoNeeds              String            @db.Text
+  included              String            @db.Text
+  requiredDocuments     String            @db.Text
+  processSteps          String            @db.Text
+  preparationTime       String
+  governmentDisclaimer  String            @db.Text
+  faqsJson              Json
+  terms                 String            @db.Text
+  applicability         String            @db.Text
+  imageAssetId          String?
+  costPaise             Int
+  governmentFeeMode     GovernmentFeeMode @default(NOT_ENTERED)
+  governmentFeePaise    Int?
+  governmentFeeMinPaise Int?
+  governmentFeeMaxPaise Int?
+  governmentFeeNote     String?
+  salePricePaise        Int?
+  discountedPricePaise  Int?
+  gstRateBps            Int               @default(1800)
+  gstTreatment          GstTreatment      @default(EXCLUSIVE)
+  status                PublishStatus     @default(DRAFT)
+  workflowTemplateId    String?
+  formId                String?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+  category              ServiceCategory   @relation(fields: [categoryId], references: [id])
+  image                 MediaAsset?       @relation("ServiceImage", fields: [imageAssetId], references: [id])
+  workflowTemplate      WorkflowTemplate? @relation(fields: [workflowTemplateId], references: [id])
+  form                  DynamicForm?      @relation(fields: [formId], references: [id])
+  priceHistory          ServicePrice[]
+  packageItems          PackageService[]
+  cartItems             CartItem[]
+  orderItems            OrderItem[]
+
+  @@index([categoryId, status])
+}
+
+model ServicePrice {
+  id                   String   @id @default(cuid())
+  serviceId            String
+  costPaise            Int
+  salePricePaise       Int?
+  discountedPricePaise Int?
+  governmentFeePaise   Int?
+  changedById          String?
+  createdAt            DateTime @default(now())
+  service              Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+}
+
+model Industry {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  description String   @db.Text
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  packages    Package[]
+}
+
+model Package {
+  id                    String          @id @default(cuid())
+  industryId            String?
+  kind                  PackageKind
+  tier                  PackageTierCode
+  name                  String
+  slug                  String          @unique
+  description           String          @db.Text
+  eligibility           String          @db.Text
+  terms                 String          @db.Text
+  inclusionsNote        String          @db.Text
+  imageAssetId          String?
+  finalPricePaise       Int?
+  gstRateBps            Int             @default(1800)
+  gstTreatment          GstTreatment    @default(EXCLUSIVE)
+  referencePriceNote    String?
+  status                PublishStatus   @default(DRAFT)
+  technoEnabled         Boolean         @default(false)
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  industry              Industry?       @relation(fields: [industryId], references: [id])
+  image                 MediaAsset?     @relation("PackageImage", fields: [imageAssetId], references: [id])
+  items                 PackageService[]
+  cartItems             CartItem[]
+  orderItems            OrderItem[]
+
+  @@index([industryId, status])
+}
+
+model PackageService {
+  id        String  @id @default(cuid())
+  packageId String
+  serviceId String
+  quantity  Int     @default(1)
+  package   Package @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  service   Service @relation(fields: [serviceId], references: [id])
+
+  @@unique([packageId, serviceId])
+}
+
+model Cart {
+  id        String     @id @default(cuid())
+  userId    String?    @unique
+  guestKey  String?    @unique
+  couponId  String?
+  updatedAt DateTime   @updatedAt
+  createdAt DateTime   @default(now())
+  coupon    Coupon?    @relation(fields: [couponId], references: [id])
+  items     CartItem[]
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  cartId    String
+  serviceId String?
+  packageId String?
+  quantity  Int      @default(1)
+  cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  service   Service? @relation(fields: [serviceId], references: [id])
+  package   Package? @relation(fields: [packageId], references: [id])
+}
+
+model Coupon {
+  id              String   @id @default(cuid())
+  code            String   @unique
+  description     String
+  percentOffBps   Int?
+  amountOffPaise  Int?
+  isActive        Boolean  @default(true)
+  startsAt        DateTime?
+  endsAt          DateTime?
+  carts           Cart[]
+  orders          Order[]
+}
+
+model Order {
+  id                  String      @id @default(cuid())
+  orderNumber         String      @unique
+  userId              String
+  businessProfileId   String?
+  status              OrderStatus @default(PENDING_PAYMENT)
+  paymentStatus       PaymentStatus @default(PENDING)
+  professionalPaise   Int
+  governmentPaise     Int
+  gstPaise            Int
+  discountPaise       Int         @default(0)
+  payablePaise        Int
+  couponId            String?
+  assignedEmployeeId  String?
+  termsAcceptedAt     DateTime?
+  governmentDuePaise  Int         @default(0)
+  governmentConfirmedPaise Int?
+  gstReturnType       String?
+  gstReturnFrequency  String?
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+  user                User        @relation(fields: [userId], references: [id])
+  business            BusinessProfile? @relation(fields: [businessProfileId], references: [id])
+  coupon              Coupon?     @relation(fields: [couponId], references: [id])
+  assignee            User?       @relation("OrderAssignee", fields: [assignedEmployeeId], references: [id])
+  items               OrderItem[]
+  payments            Payment[]
+  invoices            Invoice[]
+  refunds             Refund[]
+  workflows           OrderWorkflow[]
+  documents           Document[]
+  queries             QueryTicket[]
+  applications        ApplicationReference[]
+  consents            CustomerConsent[]
+  tasks               Task[]
+
+  @@index([userId, status])
+  @@index([assignedEmployeeId])
+}
+
+model OrderItem {
+  id                     String   @id @default(cuid())
+  orderId                String
+  serviceId              String?
+  packageId              String?
+  title                  String
+  quantity               Int      @default(1)
+  salePricePaise         Int
+  discountedPricePaise   Int?
+  chargedPricePaise      Int
+  governmentFeeMode      GovernmentFeeMode
+  governmentFeePaise     Int
+  costPaise              Int
+  gstPaise               Int
+  snapshotJson           Json
+  order                  Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  service                Service? @relation(fields: [serviceId], references: [id])
+  package                Package? @relation(fields: [packageId], references: [id])
+  workflow               OrderWorkflow?
+}
+
+model Payment {
+  id                String        @id @default(cuid())
+  orderId           String
+  purpose           PaymentPurpose @default(CHECKOUT)
+  provider          String        @default("razorpay")
+  providerOrderId   String?
+  providerPaymentId String?       @unique
+  amountPaise       Int
+  feePaise          Int           @default(0)
+  status            PaymentStatus @default(PENDING)
+  method            String?
+  rawPayload        Json?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  order             Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  refunds           Refund[]
+
+  @@index([orderId])
+  @@index([providerOrderId])
+}
+
+model Invoice {
+  id            String   @id @default(cuid())
+  orderId       String
+  invoiceNumber String   @unique
+  kind          String
+  amountPaise   Int
+  gstPaise      Int
+  pdfAssetId    String?
+  issuedAt      DateTime @default(now())
+  order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model Refund {
+  id              String   @id @default(cuid())
+  orderId         String
+  paymentId       String
+  amountPaise     Int
+  reason          String   @db.Text
+  status          String   @default("REQUESTED")
+  providerRefundId String?
+  createdAt       DateTime @default(now())
+  order           Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  payment         Payment  @relation(fields: [paymentId], references: [id])
+}
+
+model WebhookLog {
+  id          String   @id @default(cuid())
+  provider    String
+  eventId     String?  @unique
+  eventType   String
+  signatureOk Boolean
+  payload     Json
+  processedAt DateTime?
+  createdAt   DateTime @default(now())
+}
+
+model WorkflowTemplate {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String   @db.Text
+  status      PublishStatus @default(DRAFT)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  versions    WorkflowVersion[]
+  services    Service[]
+}
+
+model WorkflowVersion {
+  id           String   @id @default(cuid())
+  templateId   String
+  versionNumber Int
+  isPublished  Boolean  @default(false)
+  publishedAt  DateTime?
+  notes        String?  @db.Text
+  createdAt    DateTime @default(now())
+  template     WorkflowTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  stages       WorkflowStage[]
+  orderWorkflows OrderWorkflow[]
+
+  @@unique([templateId, versionNumber])
+}
+
+model WorkflowStage {
+  id                       String   @id @default(cuid())
+  versionId                String
+  name                     String
+  description              String   @db.Text
+  sequence                 Int
+  customerVisible          Boolean  @default(true)
+  stageType                String
+  departmentId             String?
+  assigneeUserId           String?
+  requiredCustomerAction   String?
+  expectedHours            Int?
+  customerApprovalRequired Boolean  @default(false)
+  acknowledgementRequired  Boolean  @default(false)
+  documentRequired         Boolean  @default(false)
+  queryEnabled             Boolean  @default(true)
+  notifyCustomer           Boolean  @default(true)
+  completionRulesJson      Json
+  checklistJson            Json
+  formId                   String?
+  version                  WorkflowVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  department               Department? @relation(fields: [departmentId], references: [id])
+  form                     DynamicForm? @relation(fields: [formId], references: [id])
+  dependencies             WorkflowStageDependency[] @relation("StageDeps")
+  dependents               WorkflowStageDependency[] @relation("StageDependents")
+  documentRequirements     StageDocumentRequirement[]
+  orderStages              OrderStage[]
+
+  @@index([versionId, sequence])
+}
+
+model WorkflowStageDependency {
+  id              String @id @default(cuid())
+  stageId         String
+  dependsOnStageId String
+  stage           WorkflowStage @relation("StageDeps", fields: [stageId], references: [id], onDelete: Cascade)
+  dependsOn       WorkflowStage @relation("StageDependents", fields: [dependsOnStageId], references: [id], onDelete: Cascade)
+
+  @@unique([stageId, dependsOnStageId])
+}
+
+model StageDocumentRequirement {
+  id          String  @id @default(cuid())
+  stageId     String
+  name        String
+  category    String
+  required    Boolean @default(true)
+  stage       WorkflowStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
+}
+
+model OrderWorkflow {
+  id              String   @id @default(cuid())
+  orderId         String
+  orderItemId     String   @unique
+  versionId       String
+  migratedFromId  String?
+  createdAt       DateTime @default(now())
+  order           Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderItem       OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  version         WorkflowVersion @relation(fields: [versionId], references: [id])
+  stages          OrderStage[]
+}
+
+model OrderStage {
+  id              String      @id @default(cuid())
+  orderWorkflowId String
+  stageId         String
+  status          StageStatus @default(PENDING)
+  dueAt           DateTime?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  customerNote    String?     @db.Text
+  customerMessage String?     @db.Text
+  internalNote    String?     @db.Text
+  checklistStateJson Json     @default("[]")
+  escalatedAt     DateTime?
+  orderWorkflow   OrderWorkflow @relation(fields: [orderWorkflowId], references: [id], onDelete: Cascade)
+  stage           WorkflowStage @relation(fields: [stageId], references: [id])
+  tasks           Task[]
+  documents       Document[]
+  queries         QueryTicket[]
+  submissions     FormSubmission[]
+
+  @@index([orderWorkflowId, status])
+}
+
+model DynamicForm {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String   @db.Text
+  status      PublishStatus @default(DRAFT)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  fields      FormField[]
+  services    Service[]
+  stages      WorkflowStage[]
+  submissions FormSubmission[]
+}
+
+model FormField {
+  id            String    @id @default(cuid())
+  formId        String
+  fieldKey      String
+  label         String
+  helpText      String?
+  placeholder   String?
+  fieldType     FieldType
+  required      Boolean   @default(false)
+  sortOrder     Int
+  optionsJson   Json?
+  validationJson Json?
+  visibility    String    @default("CUSTOMER")
+  conditionJson Json?
+  form          DynamicForm @relation(fields: [formId], references: [id], onDelete: Cascade)
+  responses     FormResponse[]
+
+  @@unique([formId, fieldKey])
+}
+
+model FormSubmission {
+  id           String               @id @default(cuid())
+  formId       String
+  orderId      String?
+  orderStageId String?
+  userId       String
+  status       FormSubmissionStatus @default(DRAFT)
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  form         DynamicForm          @relation(fields: [formId], references: [id])
+  orderStage   OrderStage?          @relation(fields: [orderStageId], references: [id])
+  responses    FormResponse[]
+}
+
+model FormResponse {
+  id           String @id @default(cuid())
+  submissionId String
+  fieldId      String
+  valueJson    Json
+  submission   FormSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  field        FormField @relation(fields: [fieldId], references: [id])
+
+  @@unique([submissionId, fieldId])
+}
+
+model MediaAsset {
+  id            String          @id @default(cuid())
+  originalName  String
+  mimeType      String
+  sizeBytes     Int
+  checksum      String
+  visibility    MediaVisibility @default(PRIVATE)
+  storageState  StorageState    @default(LOCAL)
+  localPath     String?
+  r2Key         String?
+  uploadedById  String?
+  approvedById  String?
+  approvedAt    DateTime?
+  createdAt     DateTime        @default(now())
+  uploadedBy    User?           @relation("AssetUploader", fields: [uploadedById], references: [id])
+  approvedBy    User?           @relation("AssetApprover", fields: [approvedById], references: [id])
+  usages        MediaUsage[]
+  versions      DocumentVersion[]
+  serviceImages Service[]       @relation("ServiceImage")
+  packageImages Package[]       @relation("PackageImage")
+  cmsPages      CmsPage[]       @relation("CmsImage")
+
+  @@index([checksum])
+  @@index([storageState])
+}
+
+model MediaUsage {
+  id        String   @id @default(cuid())
+  assetId   String
+  usageType String
+  refId     String
+  createdAt DateTime @default(now())
+  asset     MediaAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([usageType, refId])
+}
+
+model Document {
+  id                String         @id @default(cuid())
+  name              String
+  category          String
+  orderId           String?
+  orderStageId      String?
+  businessProfileId String?
+  status            DocumentStatus @default(REQUESTED)
+  currentVersion    Int            @default(0)
+  expiresAt         DateTime?
+  internalRemarks   String?        @db.Text
+  requestReason     String?        @db.Text
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  order             Order?         @relation(fields: [orderId], references: [id])
+  orderStage        OrderStage?    @relation(fields: [orderStageId], references: [id])
+  business          BusinessProfile? @relation(fields: [businessProfileId], references: [id])
+  versions          DocumentVersion[]
+
+  @@index([orderId, status])
+}
+
+model DocumentVersion {
+  id           String   @id @default(cuid())
+  documentId   String
+  assetId      String
+  versionNumber Int
+  uploadedById String?
+  createdAt    DateTime @default(now())
+  document     Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  asset        MediaAsset @relation(fields: [assetId], references: [id])
+
+  @@unique([documentId, versionNumber])
+}
+
+model ApplicationReference {
+  id                     String    @id @default(cuid())
+  orderId                String
+  authority              String?
+  portalName             String?
+  applicationType        String?
+  applicationReference   String?
+  acknowledgementNumber  String?
+  arnOrSrn               String?
+  submittedAt            DateTime?
+  lastStatusCheckAt      DateTime?
+  authorityStatus        String?
+  governmentQuery        String?   @db.Text
+  finalRegistrationNumber String?
+  certificateAssetId     String?
+  acknowledgementAssetId String?
+  customerVisible        Boolean   @default(true)
+  internalNote           String?   @db.Text
+  updatedAt              DateTime  @updatedAt
+  order                  Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model Task {
+  id            String     @id @default(cuid())
+  orderId       String
+  orderStageId  String?
+  title         String
+  assigneeId    String?
+  dueAt         DateTime?
+  priority      String     @default("NORMAL")
+  status        TaskStatus @default(OPEN)
+  checklistJson Json
+  internalNote  String?    @db.Text
+  evidenceAssetId String?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  order         Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderStage    OrderStage? @relation(fields: [orderStageId], references: [id])
+  assignee      User?      @relation("TaskAssignee", fields: [assigneeId], references: [id])
+}
+
+model QueryTicket {
+  id              String      @id @default(cuid())
+  ticketNumber    String      @unique
+  customerId      String
+  orderId         String?
+  orderStageId    String?
+  documentId      String?
+  paymentId       String?
+  subject         String
+  category        String
+  description     String      @db.Text
+  priority        String      @default("NORMAL")
+  status          QueryStatus @default(OPEN)
+  assigneeId      String?
+  createdAt       DateTime    @default(now())
+  lastResponseAt  DateTime?
+  customer        User        @relation("QueryCustomer", fields: [customerId], references: [id])
+  order           Order?      @relation(fields: [orderId], references: [id])
+  orderStage      OrderStage? @relation(fields: [orderStageId], references: [id])
+  assignee        User?       @relation("QueryAssignee", fields: [assigneeId], references: [id])
+  messages        QueryMessage[]
+
+  @@index([customerId, status])
+}
+
+model QueryMessage {
+  id          String   @id @default(cuid())
+  ticketId    String
+  authorId    String
+  body        String   @db.Text
+  internal    Boolean  @default(false)
+  assetId     String?
+  createdAt   DateTime @default(now())
+  ticket      QueryTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author      User     @relation(fields: [authorId], references: [id])
+}
+
+model NotificationTemplate {
+  id        String              @id @default(cuid())
+  eventKey  String
+  channel   NotificationChannel
+  subject   String
+  body      String              @db.Text
+  isActive  Boolean             @default(true)
+  updatedAt DateTime            @updatedAt
+
+  @@unique([eventKey, channel])
+}
+
+model Notification {
+  id          String             @id @default(cuid())
+  userId      String?
+  channel     NotificationChannel
+  eventKey    String
+  toAddress   String
+  subject     String?
+  body        String             @db.Text
+  status      NotificationStatus @default(QUEUED)
+  error       String?            @db.Text
+  createdAt   DateTime           @default(now())
+  sentAt      DateTime?
+}
+
+model CustomerConsent {
+  id        String   @id @default(cuid())
+  userId    String
+  orderId   String?
+  actionKey String
+  statement String   @db.Text
+  acceptedAt DateTime @default(now())
+  ipAddress String?
+  user      User     @relation(fields: [userId], references: [id])
+  order     Order?   @relation(fields: [orderId], references: [id])
+}
+
+model Setting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String   @db.LongText
+  encrypted Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String?
+  beforeJson Json?
+  afterJson  Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model AccessLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  path      String
+  method    String
+  status    Int
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model CmsPage {
+  id          String        @id @default(cuid())
+  slug        String        @unique
+  title       String
+  body        String        @db.LongText
+  imageAssetId String?
+  status      PublishStatus @default(DRAFT)
+  updatedAt   DateTime      @updatedAt
+  image       MediaAsset?   @relation("CmsImage", fields: [imageAssetId], references: [id])
+}
+
+model NumberSequence {
+  id      String @id
+  prefix  String
+  nextVal Int    @default(1)
+}
+
+model ContactEnquiry {
+  id          String   @id @default(cuid())
+  name        String   @db.VarChar(100)
+  mobile      String   @db.VarChar(24)
+  email       String   @db.VarChar(254)
+  serviceName String?
+  message     String   @db.Text
+  readAt      DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+}

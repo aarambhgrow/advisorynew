@@ -1,0 +1,68 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.auth/
+/.playwright-mcp/
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files (can opt-in for committing if needed)
+.env*
+!.env.example
+
+# private uploads and local MySQL data
+/storage
+
+# local tools and credentials
+/.claude/
+/.cursor/
+/.codex/
+/.agents/
+/.aws/
+
+# Keep only the preview images imported by Storefront.tsx
+/design-previews/**
+!/design-previews/colours/
+!/design-previews/colours/homepage-minimal.png
+!/design-previews/minimal/
+!/design-previews/minimal/services.png
+!/design-previews/minimal/packages.png
+!/design-previews/minimal/cart.png
+!/design-previews/minimal/contact.png
+!/design-previews/minimal/login.png
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
