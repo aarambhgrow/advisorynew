@@ -26,6 +26,7 @@
 /build
 
 # misc
+/vivan-advisory.zip
 .DS_Store
 *.pem
 
@@ -66,3 +67,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# business documents and server archives
+*.docx
+*.xlsx
+/*.zip
+/*.tar.gz

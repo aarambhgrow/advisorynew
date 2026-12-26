@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["argon2", "sharp", "bullmq", "ioredis"],
+  serverExternalPackages: ["argon2", "sharp"],
   images: { unoptimized: false },
 };
 

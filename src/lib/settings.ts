@@ -86,22 +86,7 @@ const SECRET_KEYS = new Set<string>([
 ]);
 
 // Treat the environment as one credential set, never mix accounts with database keys.
-function razorpayEnvironment() {
-  const id = process.env.RAZORPAY_KEY_ID?.trim() || "";
-  const secret = process.env.RAZORPAY_KEY_SECRET?.trim() || "";
-  const webhook = process.env.RAZORPAY_WEBHOOK_SECRET?.trim() || "";
-  if (!id && !secret && !webhook) return null;
-  return new Map([
-    [SETTING_KEYS.razorpayKeyId, id],
-    [SETTING_KEYS.razorpayKeySecret, secret],
-    [SETTING_KEYS.razorpayWebhookSecret, webhook],
-    [SETTING_KEYS.razorpayMode, id.startsWith("rzp_live_") ? "live" : "test"],
-  ] as [string,string][]);
-}
-
 export async function getSetting(key: string, fallback = "") {
-  const override = razorpayEnvironment()?.get(key);
-  if (override !== undefined) return override;
   const row = await prisma.setting.findUnique({ where: { key } });
   if (!row) return fallback;
   if (row.encrypted) {
@@ -116,15 +101,8 @@ export async function getSetting(key: string, fallback = "") {
 
 export async function getSettingsMap() {
   const rows = await prisma.setting.findMany();
-  const env = razorpayEnvironment();
-  const settings = toPublicSettings(rows.filter(row => !env?.has(row.key)));
-  if (env) {
-    settings["razorpay.environment"] = "true";
-    for (const [key,value] of env) {
-      if (SECRET_KEYS.has(key)) settings[key+".configured"] = String(Boolean(value));
-      else settings[key] = value;
-    }
-  }
+  const settings = toPublicSettings(rows);
+  if (process.env.WHATSAPP_API_TOKEN?.trim()) settings["whatsapp.token.configured"] = "true";
   return settings;
 }
 

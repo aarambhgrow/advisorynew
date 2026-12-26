@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { checkWhatsAppAccount, findTeamConversation, readTeamReplies } from "@/lib/whatsapp";
 import { z } from "zod";
 import { assertCsrf, handleRouteError, requireUser, jsonOk } from "@/lib/http";
 import { assertPermission, isSuperAdmin } from "@/lib/rbac";
@@ -42,9 +42,17 @@ export async function POST(request: Request) {
     if (chat && !/^\+?[\d ()-]+$/.test(chat) || (chat && !/^[1-9]\d{7,14}$/.test(chat.replace(/\D/g, "")))) {
       return jsonOk({ error: "Enter a WhatsApp number with country code." }, {status:400});
     }
+    const team = body.values["whatsapp.teamNumber"];
+    if ("whatsapp.conversationId" in body.values) return jsonOk({ error: "Use Test connection to link the staff conversation." }, {status:400});
+    if (team && !/^[1-9]\d{7,14}$/.test(team)) return jsonOk({ error: "Enter the staff number with country code, digits only." }, {status:400});
     const previousSettings = await getSettingsMap();
+    if (team !== undefined || body.values["whatsapp.token"]) {
+      await setSetting("whatsapp.conversationId", "");
+      await setSetting("whatsapp.lastTestStatus", "Test connection to link the team number");
+      await setSetting("whatsapp.lastTestAt", "");
+    }
     for (const [key, value] of Object.entries(body.values)) {
-      if (value === "" && key.includes(".") && !["company.publicWhatsapp","company.officeHours"].includes(key)) continue;
+      if (value === "" && key.includes(".") && !["company.publicWhatsapp","company.officeHours","whatsapp.teamNumber","whatsapp.conversationId"].includes(key)) continue;
       await setSetting(key, value);
     }
     await writeAudit({
@@ -64,12 +72,13 @@ export async function POST(request: Request) {
           return await jsonOk({ error: "Resend API key is not configured" }, { status: 400 });
         }
         const resend = new Resend(apiKey);
-        await resend.emails.send({
-          from: `${await getSetting("resend.fromName", "AarambhGrow")} <${await getSetting("resend.fromEmail", "info@aarambhgrow.in")}>`,
+        const { error } = await resend.emails.send({
+          from: `${await getSetting("resend.fromName", "AarambhGrow")} <${await getSetting("resend.fromEmail", "info@noreply.aarambhgrow.in")}>`,
           to: user.email,
           subject: "AarambhGrow Resend test",
           text: "Resend is configured.",
         });
+        if (error) throw new Error(error.message);
         await recordTest("resend", "ok");
         testResult = { channel: "resend", status: "SENT" };
       }
@@ -117,9 +126,30 @@ export async function POST(request: Request) {
           testResult = { channel: "storage", status: "CONNECTED" };
         }
       }
-      if (body.test === "sms" || body.test === "whatsapp") {
-        const secret = body.test === "sms" ? await getSetting(SETTING_KEYS.smsApiKey) : await getSetting(SETTING_KEYS.whatsappToken);
-        const label = body.test === "sms" ? "SMS API key" : "WhatsApp token";
+      if (body.test === "whatsapp") {
+        const token = await getSetting(SETTING_KEYS.whatsappToken, process.env.WHATSAPP_API_TOKEN);
+        const { account, key } = await checkWhatsAppAccount(token);
+        if (!["messages:read", "messages:send", "conversations:read"].every(scope => key.scopes.includes(scope))) {
+          throw new Error("WhatsApp requires messages:read, messages:send and conversations:read permissions");
+        }
+        const phone = await getSetting("whatsapp.teamNumber");
+        if (!phone) throw new Error("Account verified. Save a team WhatsApp number to link the chat.");
+        const teamId = await findTeamConversation(token, phone).catch(() => {
+          throw new Error("Could not look up the team number in Aarambh Reach.");
+        });
+        if (!teamId) throw new Error(phone.length === 10
+          ? "No matching conversation. For an Indian number, add 91 before the 10 digits, save and test again after messaging the business from the staff phone."
+          : "No recent team conversation found. Message the business account from the staff phone, then test again.");
+        await readTeamReplies(token, teamId).catch(() => {
+          throw new Error("Unable to read the team conversation. Check the API permissions.");
+        });
+        await setSetting("whatsapp.conversationId", teamId);
+        await recordTest("whatsapp", "ok", `${account.name} · Team conversation linked`);
+        testResult = { channel: "whatsapp", status: "CONNECTED" };
+      }
+      if (body.test === "sms") {
+        const secret = await getSetting(SETTING_KEYS.smsApiKey);
+        const label = "SMS API key";
         if (!secret) {
           await recordTest(body.test, "missing", `${label} is not configured`);
           return await jsonOk({ error: `${label} is not configured` }, { status: 400 });

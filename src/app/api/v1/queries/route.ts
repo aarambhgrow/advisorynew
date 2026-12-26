@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { dashboardChatStatus } from "@/lib/dashboard-chat";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { assertCsrf, handleRouteError, requireUser, jsonOk } from "@/lib/http";
@@ -17,7 +17,7 @@ export async function GET(request: Request) {
     if (user.kind === "CUSTOMER") {
       let tickets = await prisma.queryTicket.findMany({
         where: { customerId: user.id },
-        include: { messages: { where: { internal: false } }, order: true },
+        include: { messages: { where: { internal: false }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }, order: true },
         orderBy: { createdAt: "desc" },
       });
       tickets = tickets.filter((ticket) => matchesQuery([ticket.ticketNumber, ticket.subject, ticket.status, ticket.category], query.q));
@@ -27,7 +27,7 @@ export async function GET(request: Request) {
         status: (ticket) => ticket.status,
       });
       const page = paginateRows(tickets, query);
-      return await jsonOk({ tickets: page.rows, ...listMeta(query, page.total) });
+      return await jsonOk({ tickets: page.rows, chatStatus: await dashboardChatStatus(), ...listMeta(query, page.total) });
     }
     if (!(await hasPermission(user, "queries.view"))) return await jsonOk({ error: "Permission denied" }, { status: 403 });
     const scope = await permissionScope(user, "queries.view");

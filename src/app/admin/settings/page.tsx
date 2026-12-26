@@ -173,18 +173,15 @@ export default function SettingsPage() {
             <StatusBadge value={connectionLabel(draft, razorpayReady, "razorpay.lastTestStatus")} />
             <span className="text-xs text-muted-foreground">{draft["razorpay.lastTestAt"] ? `Last test ${new Date(draft["razorpay.lastTestAt"]).toLocaleString()}` : "No connection test yet"}</span>
           </div>
-          {draft["razorpay.environment"] === "true" ? (
-            <p className="rounded-xl bg-muted p-4 text-sm">
-              Credentials managed in .env · {draft["razorpay.mode"]} mode · {razorpayReady ? "API keys configured" : "Add both API keys"} · {draft["razorpay.webhookSecret.configured"] === "true" ? "Webhook secret configured" : "Webhook secret missing"}
-            </p>
-          ) : <>
+          <p className="text-sm text-muted-foreground">
+            Use keys matching the selected mode. Secrets are encrypted in the database. Leave them blank to keep saved values.
+          </p>
           <SegmentedControl label="Razorpay mode" value={(draft["razorpay.mode"] === "live" ? "live" : "test") as "test" | "live"} onChange={(value) => setValue("razorpay.mode", value)} options={[{ value: "test", label: "Test" }, { value: "live", label: "Live" }]} />
           <div className="grid gap-4 md:grid-cols-2">
             <FormField label="Key ID" htmlFor="razorpay.keyId"><Input id="razorpay.keyId" value={draft["razorpay.keyId"] || ""} onChange={(event) => setValue("razorpay.keyId", event.target.value)} /></FormField>
             <FormField label="Key secret" htmlFor="razorpay.keySecret"><PasswordField id="razorpay.keySecret" value={draft["razorpay.keySecret"] || ""} configured={draft["razorpay.keySecret.configured"] === "true"} onChange={(value) => setValue("razorpay.keySecret", value)} /></FormField>
             <FormField label="Webhook secret" htmlFor="razorpay.webhookSecret"><PasswordField id="razorpay.webhookSecret" value={draft["razorpay.webhookSecret"] || ""} configured={draft["razorpay.webhookSecret.configured"] === "true"} onChange={(value) => setValue("razorpay.webhookSecret", value)} /></FormField>
           </div>
-          </>}
           <div className="flex flex-wrap gap-3">
             {["card", "upi", "netbanking", "wallet"].map((method) => (
               <label key={method} className="flex items-center gap-2 text-sm">
@@ -194,7 +191,8 @@ export default function SettingsPage() {
             ))}
           </div>
           <p className="text-sm text-muted-foreground">Webhook URL: {webhookUrl || "Save settings to load the webhook URL"}</p>
-          <Button variant="outline" onClick={() => void runTest("razorpay")}>Test connection</Button>
+          <Button variant="outline" disabled={dirty || saving} onClick={() => void runTest("razorpay")}>Test connection</Button>
+          {dirty && <p className="text-sm text-muted-foreground">Save changes before testing the connection.</p>}
         </TabsContent>
 
         <TabsContent value="email" className="mt-4 grid gap-4 md:grid-cols-2">
@@ -217,12 +215,14 @@ export default function SettingsPage() {
         </TabsContent>
 
         <TabsContent value="whatsapp" className="mt-4 grid gap-4 md:grid-cols-2">
-          <label className="flex items-center justify-between gap-3 rounded-lg border border-border p-3 text-sm md:col-span-2"><span>Enable WhatsApp</span><Switch checked={flagOn(draft["features.whatsapp"])} onCheckedChange={(checked) => setValue("features.whatsapp", checked ? "true" : "false")} /></label>
-          <FormField label="Provider"><Select value={draft["whatsapp.provider"] || "none"} onValueChange={(value) => setValue("whatsapp.provider", value)}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Not configured</SelectItem><SelectItem value="custom">Custom provider</SelectItem></SelectContent></Select></FormField>
+          <label className="flex items-center justify-between gap-3 rounded-lg border border-border p-3 text-sm md:col-span-2"><span>Enable dashboard WhatsApp chat</span><Switch checked={flagOn(draft["features.whatsapp"])} onCheckedChange={(checked) => setValue("features.whatsapp", checked ? "true" : "false")} /></label>
+          <FormField label="Team WhatsApp number" htmlFor="whatsapp-team" hint="Staff recipient with country code, digits only. Use a separate number from the API sender.">
+            <Input id="whatsapp-team" type="tel" value={draft["whatsapp.teamNumber"] || ""} onChange={event => setValue("whatsapp.teamNumber", event.target.value)} />
+          </FormField>
           <FormField label="API token" htmlFor="whatsapp.token"><PasswordField id="whatsapp.token" value={draft["whatsapp.token"] || ""} configured={draft["whatsapp.token.configured"] === "true"} onChange={(value) => setValue("whatsapp.token", value)} /></FormField>
-          <FormField label="Phone number ID" htmlFor="whatsapp.phoneId"><Input id="whatsapp.phoneId" value={draft["whatsapp.phoneId"] || ""} onChange={(event) => setValue("whatsapp.phoneId", event.target.value)} /></FormField>
-          <p className="text-sm text-muted-foreground md:col-span-2">WhatsApp delivery stays skipped until credentials and a provider are connected.</p>
-          <Button variant="outline" onClick={() => void runTest("whatsapp")}>Test connection</Button>
+          <p className="text-sm text-muted-foreground md:col-span-2">Send a WhatsApp message from the staff phone to your business account. Save the settings, then test to link the conversation. The test sends no messages. Staff must start each WhatsApp reply with the #code shown in the client’s message, then a space and their reply.</p>
+          <Button variant="outline" disabled={dirty || saving} onClick={() => void runTest("whatsapp")}>Test connection</Button>
+          <p className="self-center text-sm" role="status">{draft["whatsapp.lastTestStatus"] || "Not tested"}</p>
         </TabsContent>
 
         <TabsContent value="storage" className="mt-4 space-y-4">

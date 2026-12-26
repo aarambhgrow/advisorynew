@@ -3,17 +3,21 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CustomerOrders } from "./CustomerOrders";
-import { ArrowUpRight, ClipboardList, Clock, CircleCheck, ListChecks, Files, MessagesSquare } from "lucide-react";
+import { ArrowUpRight, ClipboardList, Clock, CircleCheck, ListChecks, Files, MessagesSquare, ChevronRight, Headset } from "lucide-react";
 import { PageHeader } from "@/components/app/PageHeader";
 import { Button } from "@/components/ui/button";
 import { LoadingSkeleton } from "@/components/app/LoadingSkeleton";
 import { api } from "@/lib/client";
 
+import { DashboardChat } from "./DashboardChat";
+
+type Dashboard = Record<"totalOrders" | "activeServices" | "completedServices" | "pendingCustomerActions" | "pendingDocuments" | "openQueries", number> & { chatStatus: "disabled" | "unavailable" | "ready"; cartItems: number };
+
 export default function CustomerDashboardPage() {
-  const [data, setData] = useState<Record<string, number> | null>(null);
+  const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
-    api<Record<string, number>>("/api/v1/customer/dashboard").then(setData).catch((err) => setError(err.message));
+    api<Dashboard>("/api/v1/customer/dashboard").then(setData).catch((err) => setError(err.message));
   }, []);
   if (error) return <p className="text-sm text-destructive">{error}</p>;
   if (!data) return <LoadingSkeleton rows={3} />;
@@ -43,12 +47,27 @@ export default function CustomerDashboardPage() {
           <h2>Recent orders</h2>
           <Link className="font-medium text-primary hover:underline" href="/customer/orders">View all orders →</Link>
         </div>
-        <CustomerOrders recent />
+        {data.totalOrders === 0 && data.cartItems > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5">
+            <div>
+              <p className="font-semibold">{data.cartItems} {data.cartItems === 1 ? "item" : "items"} in your cart</p>
+              <p className="text-sm text-muted-foreground">No order has been placed yet. Review your cart to continue checkout.</p>
+            </div>
+            <Button asChild><Link href="/cart">Review cart <ArrowUpRight /></Link></Button>
+          </div>
+        ) : <CustomerOrders recent />}
       </section>
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-secondary p-5">
-        <div><h2>Need help with an order?</h2><p>Send a question or follow up on an existing ticket.</p></div>
-        <Button variant="outline" asChild><Link href="/customer/queries">Contact support</Link></Button>
-      </div>
+      <section aria-label="Get help" className="dashboard-help">
+        {data.chatStatus !== "disabled" && <DashboardChat ready={data.chatStatus === "ready"} />}
+        <Link href="/customer/queries" className="help-action">
+          <span className="help-icon"><Headset aria-hidden="true" /></span>
+          <span>
+            <strong>Contact support</strong>
+            <span>Ask a question or track a ticket</span>
+          </span>
+          <ChevronRight aria-hidden="true" />
+        </Link>
+      </section>
     </div>
   );
 }

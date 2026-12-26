@@ -108,7 +108,7 @@ export default function EmployeesPage() {
         <div className="space-y-3">
           <FormField label="Name"><Input value={name} onChange={(event) => setName(event.target.value)} /></FormField>
           <FormField label="Email"><Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} disabled={Boolean(editing?.id)} /></FormField>
-          <FormField label="Temporary password" hint="Leave blank to keep the current password on edit."><PasswordField id="employee-password" value={password} onChange={setPassword} /></FormField>
+          <FormField label="Temporary password" hint="Required for new employees. Leave blank to keep the current password on edit."><PasswordField id="employee-password" value={password} onChange={setPassword} /></FormField>
           <FormField label="Department">
             <Select value={departmentId || "none"} onValueChange={(value) => setDepartmentId(value === "none" ? "" : value)}>
               <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>

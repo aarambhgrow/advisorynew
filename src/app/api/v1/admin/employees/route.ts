@@ -51,6 +51,9 @@ export async function POST(request: Request) {
       departmentId: z.string().optional(),
       roleIds: z.array(z.string()),
       status: z.enum(["ACTIVE", "SUSPENDED"]).optional(),
+    }).refine((value) => value.id || value.password, {
+      message: "Enter a temporary password for the new employee",
+      path: ["password"],
     }).parse(await request.json());
 
     const roles = await prisma.role.findMany({ where: { id: { in: body.roleIds } }, include: { permissions: { include: { permission: true } } } });
@@ -91,7 +94,7 @@ export async function POST(request: Request) {
             kind: "STAFF",
             name: body.name,
             email: body.email.toLowerCase(),
-            passwordHash: await argon2.hash(body.password || "ChangeMeNow!2026", { type: argon2.argon2id }),
+            passwordHash: await argon2.hash(body.password!, { type: argon2.argon2id }),
             departmentId: body.departmentId,
           },
         });

@@ -945,6 +945,14 @@ model NotificationTemplate {
   @@unique([eventKey, channel])
 }
 
+model RateLimit {
+  keyHash   String   @id @db.Char(64)
+  hits      Int
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
 model Notification {
   id          String             @id @default(cuid())
   userId      String?
@@ -957,6 +965,9 @@ model Notification {
   error       String?            @db.Text
   createdAt   DateTime           @default(now())
   sentAt      DateTime?
+  leaseUntil  DateTime?
+
+  @@index([status, createdAt])
 }
 
 model CustomerConsent {
@@ -1035,4 +1046,23 @@ model ContactEnquiry {
   createdAt   DateTime @default(now())
 
   @@index([createdAt])
+}
+
+model DashboardChat {
+  id             String   @id @default(cuid())
+  customerId     String   @unique
+  replyCode      String   @unique @db.VarChar(16)
+  messages       DashboardChatMessage[]
+}
+
+model DashboardChatMessage {
+  id         String        @id @default(cuid())
+  chatId     String
+  chat       DashboardChat @relation(fields: [chatId], references: [id])
+  providerId String?       @unique
+  fromTeam   Boolean       @default(false)
+  body       String        @db.Text
+  createdAt  DateTime      @default(now())
+
+  @@index([chatId, createdAt])
 }
